@@ -20,12 +20,26 @@
     "soft_rate_max": "2h"
   },
   "schedule": {
-    "checkin_hours": [9, 21],
-    "growth_hours": [1],
-    "travel_hours": [9, 21],
-    "activity_hours": [10],
-    "keepalive_hours": [22],
-    "blackcat_hours": [23],
+    "checkin_hours": [
+      9,
+      21
+    ],
+    "growth_hours": [
+      1
+    ],
+    "travel_hours": [
+      9,
+      21
+    ],
+    "activity_hours": [
+      10
+    ],
+    "keepalive_hours": [
+      22
+    ],
+    "blackcat_hours": [
+      23
+    ],
     "checkin_enabled": true,
     "growth_enabled": true,
     "travel_enabled": true,
@@ -89,12 +103,45 @@
     "model_alias": {
       "default_model": "glm-5.3-flash",
       "rules": [
-        { "pattern": "*haiku*", "model": "glm-5.3-flash" },
-        { "pattern": "*codex*", "model": "kimi-k2.7" },
-        { "pattern": "*sonnet*", "model": "glm-5.2" },
-        { "pattern": "*opus*", "model": "deepseek-v4-pro" },
-        { "pattern": "*gpt-*", "model": "glm-5.2" }
+        {
+          "pattern": "*haiku*",
+          "model": "glm-5.3-flash"
+        },
+        {
+          "pattern": "*codex*",
+          "model": "kimi-k2.7"
+        },
+        {
+          "pattern": "*sonnet*",
+          "model": "glm-5.2"
+        },
+        {
+          "pattern": "*opus*",
+          "model": "deepseek-v4-pro"
+        },
+        {
+          "pattern": "*gpt-*",
+          "model": "glm-5.2"
+        }
       ]
+    }
+  },
+  "forward": {
+    "trae": {
+      "base_url": "http://127.0.0.1:7867",
+      "api_key": "sk-xxxx（trae2api 的 TW2A_API_KEY）"
+    },
+    "doubao": {
+      "base_url": "http://127.0.0.1:7868",
+      "api_key": "sk-xxxx（doubao2api 的 DOUBAO_API_KEY）"
+    },
+    "gpt": {
+      "base_url": "http://127.0.0.1:7869",
+      "path_prefix": "xxxx（chat2api 的 API_PREFIX）"
+    },
+    "loomy": {
+      "base_url": "http://127.0.0.1:7870",
+      "api_key": "sk-xxxx（loomy2api 的 api_keys 之一）"
     }
   }
 }

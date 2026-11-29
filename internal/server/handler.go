@@ -78,6 +78,10 @@ type Config struct {
 	// Inbound 外来协议入站配置（/v1/messages、/v1/responses 的模型名映射）。
 	// nil = 用内置默认映射（modelalias.go defaultInboundConfig）。
 	Inbound *InboundConfig
+
+	// Forwards 旁路前缀转发表（forward.go）："<prefix>" → OpenAI 兼容服务实例。
+	// 命中 "<prefix>:model" 的 /v1/chat/completions 整请求反代；nil/空 = 无旁路通道。
+	Forwards map[string]*ForwardTarget
 }
 
 // loadLive 返回当前运行期快照；Live 为 nil 时用静态字段合成。
@@ -310,9 +314,21 @@ const (
 // models 返回模型列表：纯动态（缓存 10min），失败/无号返回空列表（无静态兜底——
 // 拉不出目录即意味着上游不可用，假名单只会让客户端选到 11102 的模型）。
 func (h *Handler) models(w http.ResponseWriter, r *http.Request) {
+	// 旁路段合并（forward.go）：每个在线旁路服务的模型以 "<prefix>:" 前缀追加进
+	// 列表；实例未起/未配置时静默跳过，主列表照常返回。
+	list := h.modelList()
+	for _, prefix := range h.forwardPrefixes() {
+		for _, id := range h.forwardModelIDs(r.Context(), prefix) {
+			list = append(list, map[string]any{
+				"id":       id,
+				"object":   "model",
+				"owned_by": "forward:" + prefix,
+			})
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"object": "list",
-		"data":   h.modelList(),
+		"data":   list,
 	})
 }
 
@@ -547,6 +563,18 @@ func (h *Handler) chatCompletions(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeOpenAIError(w, http.StatusBadRequest, "invalid_request", "read body: "+err.Error())
+		return
+	}
+	// 前缀分流（forward.go）：命中 config.forward 转发表的模型整请求反代给对应
+	// 旁路服务（trae2api/doubao2api/chat2api/loomy2api…），不进本网关的选号/
+	// 冷却/记账管线（各服务自带账号池与治理）。在读 body 后、chatCore 前拦截，
+	// 请求日志仍覆盖（ServeHTTP 入口在 path 级挂 trace）。
+	var fwdPeek struct {
+		Model string `json:"model"`
+	}
+	_ = json.Unmarshal(body, &fwdPeek)
+	if t, bare, ok := h.forwardModelName(fwdPeek.Model); ok {
+		h.forwardChat(w, r, body, t, bare)
 		return
 	}
 	h.chatCore(w, r, body)

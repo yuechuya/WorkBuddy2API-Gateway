@@ -107,8 +107,18 @@ func (h *Handler) resolveInboundModel(model string) string {
 		}
 	}
 	// 2) 上游动态目录命中（大小写不敏感）→ 透传。
+	//    入站模型名可带 realm 前缀（cn:xxx / global:xxx，OpenAI 客户端直呼带前缀名
+	//    是常态），而目录缓存存的是裸名 → 先剥前缀再比对，命中后带前缀原样透传
+	//    （下游 resolveModel 会剥前缀出站）。此前 "cn:deepseek-v4-pro" 比不中裸名
+	//    目录，静默落到 default_model，Anthropic 客户端点名的模型被悄悄换掉。
+	bare := model
+	if strings.HasPrefix(model, "cn:") {
+		bare = model[len("cn:"):]
+	} else if strings.HasPrefix(model, "global:") {
+		bare = model[len("global:"):]
+	}
 	for _, mi := range cachedModelsSnapshot() {
-		if strings.EqualFold(mi.ID, model) {
+		if strings.EqualFold(mi.ID, model) || strings.EqualFold(mi.ID, bare) {
 			return model
 		}
 	}

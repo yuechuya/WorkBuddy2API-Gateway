@@ -17,6 +17,7 @@ package server
 // 与 /v1/chat/completions 逐字节同一条管线。
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -462,6 +463,10 @@ func (a *anthropicWriter) Flush() {
 
 func (a *anthropicWriter) Write(p []byte) (int, error) {
 	if a.stream {
+		// CRLF 容错：上游若以 \r\n\r\n 分帧，统一成 \n\n 再切（等长替换，无拷贝开销 concerns）。
+		if bytes.Contains(p, []byte("\r\n")) {
+			p = bytes.ReplaceAll(p, []byte("\r\n"), []byte("\n"))
+		}
 		a.frameBuf.Write(p)
 		a.drainFrames()
 		return len(p), nil
@@ -486,16 +491,25 @@ func (a *anthropicWriter) drainFrames() {
 	a.frameBuf.WriteString(buf)
 }
 
-// feedFrame 翻译一帧 OpenAI SSE（已去掉空行，可能含 "data: " 前缀）。
+// feedFrame 翻译一个 SSE 帧（已按空行切出）。
+// 按 SSE 规范逐行解析：注释行（":" 开头，如上游心跳 ": heartbeat"）跳过，
+// 多行 data: 按规范以 \n 连接。此前整帧直接 json.Unmarshal——上游把心跳与
+// data 写进同一帧时（单 \n 分隔）整帧解析失败被丢弃，思考/正文 delta 全部
+// 丢失，流式客户端只看到 message_start/delta/stop 三件套（Cairn/Claude Code
+// 的 /v1/messages 空响应即此因）。
 func (a *anthropicWriter) feedFrame(frame string) {
-	frame = strings.TrimRight(frame, "\r")
-	if frame == "" {
-		return
+	var datas []string
+	for _, line := range strings.Split(frame, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" || strings.HasPrefix(line, ":") {
+			continue // 空行 / SSE 注释（心跳、keep-alive）
+		}
+		if strings.HasPrefix(line, "data:") {
+			datas = append(datas, strings.TrimSpace(line[len("data:"):]))
+		}
+		// event:/id:/retry: 行对本翻译器无意义，忽略
 	}
-	payload := frame
-	if strings.HasPrefix(frame, "data:") {
-		payload = strings.TrimSpace(frame[len("data:"):])
-	}
+	payload := strings.Join(datas, "\n")
 	if payload == "" {
 		return
 	}
@@ -505,7 +519,7 @@ func (a *anthropicWriter) feedFrame(frame string) {
 	}
 	var chunk map[string]any
 	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
-		return // 非 JSON 帧（注释/keep-alive）忽略
+		return // 非 JSON 帧（注释/keep-alive 残留）忽略
 	}
 	if errObj, ok := chunk["error"].(map[string]any); ok {
 		a.emitErrorFrame(errObj)

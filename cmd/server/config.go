@@ -230,6 +230,15 @@ type Config struct {
 		} `json:"model_alias"`
 	} `json:"inbound"`
 
+	Forward map[string]struct {
+		// BaseURL 旁路服务实例地址（必填，如 http://127.0.0.1:7867）；缺失时启动报错。
+		BaseURL string `json:"base_url"`
+		// APIKey 旁路服务的 API key（与服务侧配置保持一致）。
+		APIKey string `json:"api_key"`
+		// PathPrefix URL 路径密钥前缀（chat2api 的 API_PREFIX 模式）；空 = 不用。
+		PathPrefix string `json:"path_prefix"`
+	} `json:"forward"`
+
 	// 解析后
 	SoftRateDur            time.Duration `json:"-"`
 	SoftRateMaxDur         time.Duration `json:"-"`
@@ -543,6 +552,20 @@ func (c *Config) normalize() error {
 	// 积分保底：负值钳 0（= 关闭）。0 是合法默认（关闭），无需空值回落。
 	if c.Pool.CreditFloor < 0 {
 		c.Pool.CreditFloor = 0
+	}
+	// 旁路转发表（forward.go）：前缀名合法性校验 + base_url 必填。
+	for name, tgt := range c.Forward {
+		if name == "cn" || name == "global" {
+			return fmt.Errorf("forward.%s: 前缀 %q 被本网关 realm 体系占用，不可用", name, name)
+		}
+		for _, r := range name {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return fmt.Errorf("forward.%s: 前缀只允许小写字母/数字/连字符", name)
+			}
+		}
+		if tgt.BaseURL == "" {
+			return fmt.Errorf("forward.%s: base_url 必填（如 http://127.0.0.1:7867）", name)
+		}
 	}
 	if c.Pool.BreakerThreshold <= 0 {
 		c.Pool.BreakerThreshold = 3

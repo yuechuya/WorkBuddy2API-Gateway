@@ -311,6 +311,17 @@ func main() {
 		RecordClientInfo: cfg.Logging.RequestClientInfo,
 		// handler 侧第三道闸（global realm）：false（显式逃生门）时不列 global: 模型名。
 		GlobalEnabled: cfg.Global.Enabled,
+		// 旁路前缀转发表（forward.go）：config.forward 的键即模型前缀。
+		Forwards: func() map[string]*server.ForwardTarget {
+			if len(cfg.Forward) == 0 {
+				return nil
+			}
+			m := make(map[string]*server.ForwardTarget, len(cfg.Forward))
+			for name, tgt := range cfg.Forward {
+				m[name] = &server.ForwardTarget{BaseURL: tgt.BaseURL, APIKey: tgt.APIKey, PathPrefix: tgt.PathPrefix}
+			}
+			return m
+		}(),
 		// 外来协议入站（/v1/messages、/v1/responses）的模型名映射。
 		Inbound: cfg.InboundConfig(),
 	})

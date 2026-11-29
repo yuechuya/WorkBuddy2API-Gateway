@@ -48,3 +48,8 @@ SPEC.md
 !docs/publishing.md
 # 代码 go:embed 的提示词模板必须入库（否则 CI 干净 checkout 编译失败）
 !internal/prompt/defaultprompt.md
+
+# 本地联调配置（含密钥，不入库）
+test-config.json
+test-auths/
+wb2api.new.exe
